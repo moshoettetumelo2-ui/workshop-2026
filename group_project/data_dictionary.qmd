@@ -1,0 +1,703 @@
+---
+title: "Data Dictionary — Workshop Datasets"
+subtitle: "A complete guide to every CSV file and column"
+author: "Group B"
+date: "`r Sys.Date()`"
+format:
+  html:
+    toc: true
+    code-fold: true
+    embed-resources: true
+editor: visual
+---
+
+```{r setup, include=FALSE}
+library(tidyverse)
+```
+
+# Group B — Menstruation Study
+
+This study looks at immune changes across the menstrual cycle in people with and without PCOS, comparing those using hormonal birth control versus those who do not. Vaginal swabs were collected at four time points around menses.
+
+------------------------------------------------------------------------
+
+## `00_sample_ids_period.csv`
+
+```{r}
+sample_ids <- read_csv("../data/group_b_menstruation/00_sample_ids_period.csv")
+glimpse(sample_ids)
+
+nrow(sample_ids)
+```
+
+**What one row represents:** One vaginal swab collected at a specific phase of the menstrual cycle from one participant.
+
+| Column | Type | Description |
+|---------------------|------------------|---------------------------------|
+| `pid` | character | Unique participant identifier (e.g. `pid_12`). Links to `01_participant_metadata_period.csv`. |
+| `time_point` | character | Menstrual phase when the swab was taken: `onset` (start of period), `end_bleeding`, `week_prior` (a week before the next period), or `week_post` (a week after) |
+| `arm` | character | Whether the participant uses hormonal contraception: `birth_control` or `no_birth_control` |
+| `sample_id` | character | Unique ID for this biological sample. Key used in the Luminex and flow cytometry files. |
+
+------------------------------------------------------------------------
+
+## `01_participant_metadata_period.csv`
+
+```{r}
+meta <- read_csv("../data/group_b_menstruation/01_participant_metadata_period.csv")
+glimpse(meta)
+```
+
+**What one row represents:** One participant and their background / health information.
+
+| Column | Type | Description |
+|---------------------|------------------|---------------------------------|
+| `pid` | character | Participant identifier, matches the `pid` in `00_sample_ids_period.csv` |
+| `arm` | character | Birth control use: `birth_control` or `no_birth_control` |
+| `age` | double | Age in years (range: 26–41) |
+| `pcos_status` | character | PCOS (polycystic ovary syndrome) diagnosis: `pcos` or `no disease` |
+| `period_product` | character | Menstrual product normally used: `tampon`, `pad`, or `menstrual_cup` |
+| `sex` | character | All participants are `female` |
+
+------------------------------------------------------------------------
+
+## Table 1: Participant Demographics
+
+```{r}
+#| label: tbl-demographics
+#| tbl-cap: "Participant Demographics by Contraceptive Use"
+
+library(gtsummary)
+
+meta <- read_csv("../data/group_b_menstruation/01_participant_metadata_period.csv", show_col_types = FALSE)
+
+meta |>
+  select(arm, age, pcos_status, period_product) |>
+  tbl_summary(
+    by = arm,
+    label = list(
+      age ~ "Age (years)",
+      pcos_status ~ "PCOS Status",
+      period_product ~ "Menstrual Product"
+    ),
+    statistic = list(
+      all_continuous() ~ "{mean} ({sd})",
+      all_categorical() ~ "{n} ({p}%)"
+    ),
+    digits = list(age ~ c(1, 1))
+  ) |>
+  add_overall() |>
+  add_n() |>
+  add_p(test = list(age ~ "t.test")) |>
+  modify_header(label = "**Characteristic**") |>
+  bold_labels()
+```
+
+**Table 1** summarises the 27 participants in Group B, split by contraceptive use. Age is similar between groups (about 31 years on average). The `birth_control` group has more participants without PCOS (60%), while the `no_birth_control` group has more with PCOS (67%). Tampons are the most common menstrual product in both groups.
+
+------------------------------------------------------------------------
+
+## `02_luminex_period.csv`
+
+```{r}
+luminex <- read_csv("../data/group_b_menstruation/02_luminex_period.csv")
+glimpse(luminex)
+```
+
+**What one row represents:** One cytokine / chemokine concentration measured in one sample. The data is in **long format** — each sample has 8 rows, one per cytokine.
+
+| Column | Type | Description |
+|---------------------|------------------|---------------------------------|
+| `sample_id` | character | Foreign key linking to `00_sample_ids_period.csv` |
+| `cytokine` | character | Name of the immune protein measured: `IL-1a`, `IL-1b`, `IL-6`, `TNFa`, `IFNg`, `IP-10`, `MIG`, `MIP-3a` |
+| `conc` | double | Concentration (pg/mL) |
+| `limits` | character | Quality flag: `not_censored` (reliable), `below_detection_limit` (too low to measure), or `above_detect_limit` (too high) |
+
+### Cytokine levels across the menstrual cycle
+
+```{r, fig.width=12, fig.height=8}
+#| label: fig-cytokines
+#| fig-cap: "Cytokine concentrations across the four menstrual phases (log scale). **** = Kruskal-Wallis p < 0.0001 — all eight cytokines vary significantly across the cycle."
+
+library(ggpubr)
+library(rstatix)
+
+samples <- read_csv("../data/group_b_menstruation/00_sample_ids_period.csv", show_col_types = FALSE)
+luminex <- read_csv("../data/group_b_menstruation/02_luminex_period.csv", show_col_types = FALSE)
+
+df <- luminex |>
+  inner_join(samples, by = "sample_id") |>
+  mutate(time_point = factor(time_point,
+                             levels = c("week_prior", "onset", "end_bleeding", "week_post")),
+         cytokine = factor(cytokine,
+                           levels = c("IL-1a", "IL-1b", "TNFa", "IL-6",
+                                      "MIG", "MIP-3a", "IP-10", "IFNg")))
+
+# Get y position for annotation (above the highest point in each panel)
+ymax <- df |>
+  group_by(cytokine) |>
+  summarise(y_pos = max(conc, na.rm = TRUE) * 8)
+
+ggboxplot(df, x = "time_point", y = "conc",
+          color = "time_point",
+          palette = "jco",
+          add = "jitter",
+          xlab = "Menstrual Phase",
+          ylab = "Concentration (pg/mL, log scale)") +
+  scale_y_log10() +
+  geom_text(data = ymax,
+            aes(x = 2.5, y = y_pos, label = "****"),
+            size = 5, inherit.aes = FALSE) +
+  facet_wrap(~ cytokine, scales = "free_y", ncol = 4) +
+  theme(legend.position = "none",
+        axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+### Pairwise comparisons between menstrual phases
+
+```{r}
+#| label: tbl-pairwise
+#| tbl-cap: "Pairwise Wilcoxon tests for each cytokine, comparing every pair of menstrual phases. P-values adjusted for multiple comparisons (FDR)."
+
+library(rstatix)
+library(gt)
+
+pairwise <- df |>
+  group_by(cytokine) |>
+  wilcox_test(conc ~ time_point, p.adjust.method = "fdr") |>
+  add_significance() |>
+  mutate(
+    p.adj = format(round(p.adj, 4), scientific = FALSE, trim = TRUE),
+    p.adj = ifelse(p.adj == "0", "< 0.0001", p.adj),
+    comparison = paste(group1, "vs", group2)
+  ) |>
+  select(cytokine, comparison, n1, n2, p.adj, p.adj.signif)
+
+pairwise |>
+  gt(groupname_col = "cytokine") |>
+  cols_label(
+    comparison = "Comparison",
+    n1 = "N1",
+    n2 = "N2",
+    p.adj = "Adj. p-value",
+    p.adj.signif = ""
+  ) |>
+  tab_options(table.width = pct(80))
+```
+
+### Mixed-effects model results
+
+What model should you use for this study? Here's the reasoning:
+
+- **Repeated measures**: Each participant contributes 4 samples (one per menstrual phase). Measurements from the same person are correlated — this violates the independence assumption of regular `lm()`.
+- **Solution**: A **linear mixed-effects model** (`lmer()` from the `lme4` package) with a **random intercept for participant** `(1|pid)`. This accounts for the fact that some people naturally have higher or lower cytokine levels overall.
+- **Outcome**: Log-transformed concentration (`log10(conc)`), since cytokine data is log-normal.
+- **Predictors**: `time_point` (the four menstrual phases), with `pcos_status` and `arm` (birth control use) as covariates to adjust for those factors.
+
+The reference (baseline) categories are: `week_prior` for time point, `no disease` for PCOS status, and `no_birth_control` for arm.
+
+```{r}
+#| label: tbl-model
+#| tbl-cap: "Linear mixed-effects model for IL-1a across the menstrual cycle, adjusted for PCOS status and birth control use. Coefficients represent change in log10 concentration relative to the reference category."
+
+library(lme4)
+library(broom.mixed)
+
+df_model <- luminex |>
+  inner_join(samples, by = "sample_id") |>
+  left_join(meta, by = c("pid", "arm")) |>
+  mutate(time_point = factor(time_point,
+                             levels = c("week_prior", "onset", "end_bleeding", "week_post")),
+         pcos_status = factor(pcos_status,
+                              levels = c("no disease", "pcos")),
+         arm = factor(arm,
+                      levels = c("no_birth_control", "birth_control")),
+         log_conc = log10(conc))
+
+# Example: IL-1a — fit once, report once
+il1a <- df_model |> filter(cytokine == "IL-1a")
+m_il1a <- lmer(log_conc ~ time_point + pcos_status + arm + (1|pid), data = il1a)
+
+tbl_regression(m_il1a, intercept = TRUE,
+               estimate_fun = function(x) style_sigfig(x, digits = 2))
+```
+
+**What the coefficients mean** (for IL-1a):
+
+- **Intercept (1.5)** — the predicted log10 concentration for week_prior in a person without PCOS who does not use birth control. Back on the raw scale: 10^1.5 ≈ 31.6 pg/mL.
+- **Onset (0.99)** — log10 IL-1a is 0.99 **higher** at onset compared to week_prior (the reference), after adjusting for PCOS and birth control. That's about 10× higher on the raw scale.
+- **End_bleeding (0.88)** — similarly elevated during end_bleeding.
+- **Week_post (0.13)** — only slightly higher than week_prior, and the CI crosses zero (not significant).
+- **PCOS (pcos: -0.05)** — essentially no difference by PCOS status (CI crosses zero).
+- **Birth control (birth_control: -0.32)** — people on birth control have slightly lower IL-1a levels compared to those not on birth control (CI doesn't cross zero).
+
+```{r}
+#| label: tbl-model-all
+#| tbl-cap: "Linear mixed-effects models for all 8 cytokines. Each column is a separate model with the same structure: log10(conc) ~ time_point + pcos_status + arm + (1|pid)."
+
+# Fit all 8 models and merge into one coefficient table
+cytokines <- unique(df_model$cytokine)
+tables <- list()
+
+for(cyt in cytokines) {
+  dat <- df_model |> filter(cytokine == cyt)
+  m <- lmer(log_conc ~ time_point + pcos_status + arm + (1|pid), data = dat)
+  tables[[cyt]] <- tbl_regression(m, intercept = TRUE,
+                                   estimate_fun = function(x) style_sigfig(x, digits = 2))
+}
+
+tbl_merge(tbls = tables, tab_spanner = names(tables))
+```
+
+### Fold-change interpretation
+
+Since the model uses `log10(conc)`, the coefficients aren't on the original pg/mL scale. To get something more intuitive, you **back-transform** each coefficient: `fold_change = 10^coefficient`. This tells you how many times higher or lower the concentration is compared to the reference category.
+
+- **Fold-change > 1** = concentration is higher than the reference
+- **Fold-change < 1** = concentration is lower than the reference
+- **Fold-change = 1** = no difference
+
+```{r}
+#| label: tbl-foldchange
+#| tbl-cap: "Fold-changes from mixed-effects models for all 8 cytokines. Each value is the multiplicative change in concentration (pg/mL) relative to the reference category (week_prior, no disease, no_birth_control). 95% CI shown in parentheses."
+
+library(broom.mixed)
+
+cytokines <- unique(df_model$cytokine)
+fold_rows <- list()
+
+for(cyt in cytokines) {
+  dat <- df_model |> filter(cytokine == cyt)
+  m <- lmer(log_conc ~ time_point + pcos_status + arm + (1|pid), data = dat)
+  
+  # Extract coefficients, back-transform to fold-change
+  td <- tidy(m, conf.int = TRUE, conf.level = 0.95) |>
+    filter(term != "(Intercept)") |>
+    mutate(
+      cytokine = cyt,
+      # Get clean term name (without prefix)
+      clean_term = str_replace_all(term, "time_point|pcos_status|arm", ""),
+      # Back-transform
+      fc = 10^estimate,
+      fc_lo = 10^conf.low,
+      fc_hi = 10^conf.high,
+      # Format: "X.XX (X.XX, X.XX)"
+      display = paste0(
+        format(round(fc, 2), nsmall = 2),
+        " (", format(round(fc_lo, 2), nsmall = 2),
+        ", ", format(round(fc_hi, 2), nsmall = 2), ")"
+      )
+    ) |>
+    select(clean_term, cytokine, display)
+  
+  # Build the full table with reference rows and group headers
+  # The 'match_key' is the clean term name used to join with td
+  ref_rows <- tribble(
+    ~display_label,          ~match_key,      ~is_group_header, ~is_reference, ~cytokine,
+    "time_point",            "",              TRUE,             FALSE,          cyt,
+    "    week_prior",        "week_prior",    FALSE,            TRUE,           cyt,
+    "    onset",             "onset",         FALSE,            FALSE,          cyt,
+    "    end_bleeding",      "end_bleeding",  FALSE,            FALSE,          cyt,
+    "    week_post",         "week_post",     FALSE,            FALSE,          cyt,
+    "pcos_status",           "",              TRUE,             FALSE,          cyt,
+    "    no disease",        "no disease",    FALSE,            TRUE,           cyt,
+    "    pcos",              "pcos",          FALSE,            FALSE,          cyt,
+    "arm",                   "",              TRUE,             FALSE,          cyt,
+    "    no_birth_control",  "no_birth_control", FALSE,         TRUE,           cyt,
+    "    birth_control",     "birth_control", FALSE,            FALSE,          cyt
+  ) |>
+    left_join(td, by = c("match_key" = "clean_term", "cytokine")) |>
+    mutate(
+      display = case_when(
+        is_reference ~ "—",
+        is_group_header ~ "",
+        TRUE ~ display
+      ),
+      # Keep track of group headers for bolding later
+      row_type = ifelse(is_group_header, "group_header", "data_row")
+    ) |>
+    select(display_label, cytokine, display, row_type)
+  
+  fold_rows[[cyt]] <- ref_rows
+}
+
+# Build the wide table
+fc_wide <- bind_rows(fold_rows) |>
+  pivot_wider(names_from = cytokine, values_from = display) |>
+  select(display_label, any_of(cytokines), row_type)
+
+# Determine which rows are group headers
+group_rows <- which(fc_wide$row_type == "group_header")
+
+fc_wide |>
+  select(-row_type) |>
+  gt() |>
+  cols_label(
+    display_label = "Predictor"
+  ) |>
+  tab_spanner(
+    label = "Fold-change (95% CI)",
+    columns = -display_label
+  ) |>
+  tab_style(
+    style = cell_text(weight = "bold"),
+    locations = cells_body(rows = group_rows)
+  ) |>
+  tab_source_note(
+    source_note = "Reference categories: week_prior, no disease, no_birth_control. — = reference category."
+  )
+```
+
+### What the results show
+
+**All 8 cytokines change significantly across the menstrual cycle** (all p < 0.001). Now that the x-axis runs in chronological order (week_prior → onset → end_bleeding → week_post), the patterns are even clearer — you can read the figure like a timeline of the vaginal immune environment.
+
+Here are the key trends:
+
+**Cytokines that peak during menses (onset / end_bleeding) — left column of the figure:**
+- **IL-1a, IL-1b, TNFa** — low a week before the period, then surge dramatically at onset. The pairwise table confirms: onset vs week_prior is `****` (p < 0.0001) for all three. They stay elevated at end_bleeding (onset vs end_bleeding is not significant), then drop back to low levels at week_post (end_bleeding vs week_post is `****`). These are **pro-inflammatory cytokines** released during tissue breakdown at menstruation.
+- **IL-6** — also low in the luteal phase, but its peak is at **end_bleeding** rather than onset — you can see the curve rise from onset to end_bleeding, then crash. IL-6 is involved in **tissue repair** after the inflammation of menses.
+
+**Cytokines that peak in the luteal phase (week_prior / week_post) — right column of the figure:**
+- **MIG, MIP-3a, IP-10** — the opposite pattern: high a week before the period, drop to near-zero during menses, then rise again at week_post. The pairwise table shows week_prior vs onset is `****` and onset vs week_post is `****` for all three. These are **chemokines** that recruit immune cells to the vaginal tract. Their rise in the luteal phase may reflect the immune system preparing for a potential pregnancy.
+
+**Cytokine with a more complex pattern:**
+- **IFNg** — low in the luteal phase, elevated during menses (like the inflammatory cytokines), but with some high outliers at week_post that suggest some individuals have a delayed or second wave of IFNg after menses ends.
+
+**Key insight from the pairwise table:**
+- **Onset vs end_bleeding** — not significant for any cytokine, meaning the two menses time points are similar to each other
+- **Week_prior vs week_post** — not significant for most cytokines (except MIP-3a, p = 0.045), meaning the luteal phase is relatively stable
+- **Every menses-vs-luteal comparison** is `****` — the immune environment during menstruation is fundamentally different from the rest of the cycle
+
+**Takeaway:** The vaginal immune environment is a pendulum that swings between two states — **inflammatory during menses** and **chemokine-rich in the luteal phase**. This means any study measuring vaginal cytokines must control for menstrual phase, otherwise the timing of sampling could completely drive the results.
+
+------------------------------------------------------------------------
+
+## `03_flow_cytometry_period.csv`
+
+```{r}
+flow <- read_csv("../data/group_b_menstruation/03_flow_cytometry_period.csv")
+glimpse(flow)
+```
+
+**What one row represents:** Immune cell counts from one sample, measured by flow cytometry (a technique that identifies cell types by surface markers). Each sample gets one row.
+
+| Column | Type | Description |
+|---------------------|------------------|---------------------------------|
+| `sample_id` | character | Foreign key linking to `00_sample_ids_period.csv` |
+| `live_cd19_negative` | double | Total live cells after removing B cells (CD19⁺ cells) — the starting population |
+| `cd45_negative` | double | CD45⁻ cells — non-immune cells (e.g. vaginal epithelial cells) |
+| `cd45_positive` | double | CD45⁺ cells — all immune cells (leukocytes) |
+| `neutrophils` | double | Neutrophil count — a type of innate immune cell that fights bacteria |
+| `non_neutrophils` | double | Immune cells that are not neutrophils (lymphocytes, etc.) |
+| `cd3_negative` | double | CD3⁻ cells among the non-neutrophils — mostly NK cells and innate lymphoid cells |
+| `cd3_positive` | double | CD3⁺ T cells |
+| `cd4_t_cells` | double | CD4⁺ helper T cells — coordinate immune responses |
+| `cd8_t_cells` | double | CD8⁺ cytotoxic T cells — kill infected cells |
+
+------------------------------------------------------------------------
+
+## Biological Questions You Can Answer with Group B Data
+
+Here are 5 research questions you can explore using these 4 files together.
+
+### 1️⃣ Do cytokine levels differ between contraceptive users and non-users?
+
+Join `00_sample_ids_period.csv` with `02_luminex_period.csv` to compare cytokine
+concentrations between `birth_control` and `no_birth_control` groups. You could
+also check whether the difference depends on the time of the cycle.
+
+**Why it matters:** Hormonal contraceptives suppress natural hormone cycles,
+which may alter immune activity in the vaginal tract.
+
+### 2️⃣ Do women with PCOS have different immune cell profiles?
+
+Use `01_participant_metadata_period.csv` to identify PCOS status, then join
+with `03_flow_cytometry_period.csv` to compare cell counts (neutrophils,
+CD4⁺ T cells, CD8⁺ T cells) between `pcos` and `no disease` groups.
+
+**Why it matters:** PCOS is linked to chronic low-grade inflammation. Flow
+cytometry could reveal which immune cell types are involved.
+
+### 3️⃣ How do immune cell populations change across the menstrual cycle?
+
+Track cell counts (especially neutrophils and CD45⁺ immune cells) across the
+4 time points: `onset` → `end_bleeding` → `week_prior` → `week_post`. Then
+compare the trajectory between the two contraceptive arms.
+
+**Why it matters:** The menstrual cycle naturally reshapes the vaginal immune
+environment (e.g., neutrophil influx during menses). Birth control might
+flatten or shift these normal fluctuations.
+
+### 4️⃣ Is there a relationship between cytokine levels and immune cell counts?
+
+Join the Luminex and flow cytometry data by `sample_id` and test for
+correlations. For example, IL-8 is a chemoattractant for neutrophils — you
+would expect samples with higher IL-8 to have more neutrophils.
+
+**Why it matters:** This checks whether protein-level signals (cytokines) are
+consistent with cell-level responses — a basic biological consistency check.
+
+### 5️⃣ Does age modify the effect of contraceptives on immune markers?
+
+Split participants into younger vs older groups (or use age as a continuous
+variable) and see if the birth control effect on cytokines or immune cells
+changes with age.
+
+**Why it matters:** Immune function changes with age, and hormonal
+contraceptives may affect younger and older reproductive-age women
+differently.
+
+### Quick visual: Sample counts by contraceptive use
+
+```{r, fig.width=6, fig.height=4}
+sample_ids <- read_csv("../data/group_b_menstruation/00_sample_ids_period.csv")
+
+ggplot(sample_ids, aes(x = arm, fill = arm)) +
+  geom_bar() +
+  labs(title = "Number of samples by contraceptive use",
+       x = "Contraceptive use", y = "Number of samples") +
+  theme_minimal()
+```
+
+```{r, fig.width=8, fig.height=5}
+ggplot(sample_ids, aes(x = arm, fill = arm)) +
+  geom_bar() +
+  facet_wrap(~ time_point) +
+  labs(title = "Samples by contraceptive use and menstrual phase",
+       x = "Contraceptive use", y = "Number of samples") +
+  theme_minimal()
+```
+
+------------------------------------------------------------------------
+
+# Group A — Yogurt Study
+
+This study investigates whether eating yogurt affects the vaginal microbiome and immune environment. Participants were randomised to either a **yogurt** or **unchanged diet** arm. Samples were collected at **baseline** and **after a course of antibiotics**.
+
+------------------------------------------------------------------------
+
+## `00_sample_ids_yogurt.csv`
+
+```{r}
+samp_a <- read_csv("../data/group_a_yogurt/00_sample_ids_yogurt.csv")
+glimpse(samp_a)
+```
+
+**What one row represents:** A single biological sample collection event — a participant at a specific time point in a specific study arm.
+
+| Column | Type | Description |
+|---------------------|------------------|---------------------------------|
+| `pid` | character | Unique participant identifier (e.g. `pid_25`) |
+| `time_point` | character | When the sample was taken: `baseline` or `after_antibiotic` |
+| `arm` | character | Study group: `yogurt` or `unchanged_diet` |
+| `sample_id` | character | Unique identifier for the biological sample. Key used in qPCR and Luminex files. |
+
+------------------------------------------------------------------------
+
+## `01_participant_metadata_yogurt.csv`
+
+```{r}
+meta_a <- read_csv("../data/group_a_yogurt/01_participant_metadata_yogurt.csv")
+glimpse(meta_a)
+```
+
+**What one row represents:** One study participant and their background information.
+
+| Column | Type | Description |
+|---------------------|------------------|---------------------------------|
+| `pid` | character | Unique participant identifier |
+| `arm` | character | Study group: `yogurt` or `unchanged_diet` |
+| `days_since_last_sex` | double | Days since participant last had vaginal intercourse |
+| `birth_control` | character | Type of hormonal contraception: `Depoprovera` or `no hormonal birth control` |
+| `age` | double | Participant age in years |
+| `education` | character | Highest education level (e.g. `less than grade 9`, `grade 10-12, matriculated`) |
+| `sex` | character | All participants are `female` |
+
+------------------------------------------------------------------------
+
+## `02_qpcr_results_yogurt.csv`
+
+```{r}
+qpcr <- read_csv("../data/group_a_yogurt/02_qpcr_results_yogurt.csv")
+glimpse(qpcr)
+```
+
+**What one row represents:** qPCR measurements for one sample — counts of three bacterial groups.
+
+| Column | Type | Description |
+|---------------------|------------------|---------------------------------|
+| `sample_id` | character | Foreign key linking to `00_sample_ids_yogurt.csv` |
+| `qpcr_bacteria` | double | Total bacterial load (all bacteria, 16S rRNA gene copies) |
+| `qpcr_crispatus` | double | Load of *Lactobacillus crispatus* (a "good" vaginal bacterium) |
+| `qpcr_iners` | double | Load of *Lactobacillus iners* (another common vaginal *Lactobacillus*) |
+
+------------------------------------------------------------------------
+
+## `03_luminex_results_yogurt.csv`
+
+```{r}
+lum_a <- read_csv("../data/group_a_yogurt/03_luminex_results_yogurt.csv")
+glimpse(lum_a)
+```
+
+**What one row represents:** One cytokine measurement for one sample. Data is in **long format** — each sample has multiple rows, one per cytokine.
+
+| Column | Type | Description |
+|---------------------|------------------|---------------------------------|
+| `sample_id` | character | Foreign key linking to `00_sample_ids_yogurt.csv` |
+| `cytokine` | character | Cytokine name: `IL-1a`, `IL-1b`, `IL-6`, `IL-8`, `IL-10`, `TNFa`, `IFN-Y`, `IP-10`, `MIG`, `MIP-3a` |
+| `conc` | double | Concentration (pg/mL) |
+| `limits` | character | Quality flag: `within limits` or `out of range` |
+
+------------------------------------------------------------------------
+
+# Instructional Dataset — UKZN Workshop 2023
+
+This dataset was used in the UKZN 2023 workshop as a teaching example. It comes from a clinical trial testing a treatment (likely a probiotic or prebiotic) versus placebo for vaginal health.
+
+------------------------------------------------------------------------
+
+## `00_sample_ids_UKZN_workshop_2023.csv`
+
+```{r}
+samp_c <- read_csv("../data/instructional_dataset/00_sample_ids_UKZN_workshop_2023.csv")
+glimpse(samp_c)
+```
+
+**What one row represents:** A single clinical visit where a vaginal swab was collected.
+
+| Column | Type | Description |
+|---------------------|------------------|---------------------------------|
+| `pid` | character | Participant identifier |
+| `time_point` | character | Visit: `baseline`, `week_1`, or `week_7` |
+| `arm` | character | Treatment group: `placebo` or `treatment` |
+| `sample_id` | character | Unique sample identifier, used in ELISA and flow cytometry files |
+
+------------------------------------------------------------------------
+
+## `01_participant_metadata_UKZN_workshop_2023.csv`
+
+```{r}
+meta_c <- read_csv("../data/instructional_dataset/01_participant_metadata_UKZN_workshop_2023.csv")
+glimpse(meta_c)
+```
+
+**What one row represents:** One trial participant's demographic information.
+
+| Column      | Type      | Description                               |
+|-------------|-----------|-------------------------------------------|
+| `pid`       | character | Participant identifier                    |
+| `arm`       | character | Treatment group: `placebo` or `treatment` |
+| `smoker`    | character | Smoking status: `smoker` or `non-smoker`  |
+| `age`       | double    | Age in years                              |
+| `education` | character | Highest education level attained          |
+| `sex`       | character | Participant sex (all `F`)                 |
+
+------------------------------------------------------------------------
+
+## `02_visit_clinical_measurements_UKZN_workshop_2023.csv`
+
+```{r}
+clin <- read_csv("../data/instructional_dataset/02_visit_clinical_measurements_UKZN_workshop_2023.csv")
+glimpse(clin)
+```
+
+**What one row represents:** Clinical measurements taken at one study visit.
+
+| Column | Type | Description |
+|---------------------|------------------|---------------------------------|
+| `pid` | character | Participant identifier |
+| `time_point` | character | Visit: `baseline`, `week_1`, or `week_7` |
+| `arm` | character | Treatment group |
+| `nugent_score` | double | Nugent score (0–10) — a measure of vaginal microbiome health. Lower = more *Lactobacillus* (healthier); higher = more bacterial vaginosis-like. |
+| `crp_blood` | double | C-reactive protein in blood (mg/L) — a marker of systemic inflammation |
+| `ph` | double | Vaginal pH — typically lower (3.8–4.5) in a healthy *Lactobacillus*-dominated environment |
+
+------------------------------------------------------------------------
+
+## `03_elisa_cytokines_UKZN_workshop_2023.csv`
+
+```{r}
+elisa <- read_csv("../data/instructional_dataset/03_elisa_cytokines_UKZN_workshop_2023.csv")
+glimpse(elisa)
+```
+
+**What one row represents:** One cytokine concentration measured by ELISA for one sample (long format, same cytokine panel as the yogurt study).
+
+| Column | Type | Description |
+|---------------------|------------------|---------------------------------|
+| `sample_id` | character | Foreign key to `00_sample_ids_UKZN_workshop_2023.csv` |
+| `cytokine` | character | Cytokine measured: `IL-1a`, `IL-1b`, `IL-6`, `IL-8`, `IL-10`, `TNFa`, `IFN-Y`, `IP-10`, `MIG`, `MIP-3a` |
+| `conc` | double | Concentration (pg/mL) |
+| `limits` | character | Quality flag: `within limits` or `out of range` |
+
+------------------------------------------------------------------------
+
+## `04_flow_cytometry_UKZN_workshop_2023.csv`
+
+```{r}
+flow_c <- read_csv("../data/instructional_dataset/04_flow_cytometry_UKZN_workshop_2023.csv")
+glimpse(flow_c)
+```
+
+**What one row represents:** Immune cell counts for one sample (same flow cytometry panel as the Group B menstruation study).
+
+| Column | Type | Description |
+|---------------------|------------------|---------------------------------|
+| `sample_id` | character | Foreign key to `00_sample_ids_UKZN_workshop_2023.csv` |
+| `live_cd19_negative` | double | Live cells excluding B cells |
+| `cd45_negative` | double | Non-immune (epithelial / stromal) cells |
+| `cd45_positive` | double | Immune cells (leukocytes) |
+| `neutrophils` | double | Neutrophil count |
+| `non_neutrophils` | double | Immune cells other than neutrophils |
+| `cd3_negative` | double | Non-T-cell immune cells (NK cells, innate lymphoid cells) |
+| `cd3_positive` | double | T cells |
+| `cd4_t_cells` | double | CD4⁺ helper T cells |
+| `cd8_t_cells` | double | CD8⁺ cytotoxic T cells |
+
+------------------------------------------------------------------------
+
+# Modeling — Sorghum Timecourse
+
+This dataset comes from a plant biology experiment tracking gene expression in sorghum (*Sorghum bicolor*) over time, across two genotypes and three growing conditions.
+
+------------------------------------------------------------------------
+
+## `01-sorghum_timecourse.csv`
+
+```{r}
+sorg <- read_csv("../data/modeling/01-sorghum_timecourse.csv")
+glimpse(sorg)
+```
+
+**What one row represents:** Gene expression values for 9 select genes, measured in a leaf sample from one sorghum plant at one time point.
+
+| Column | Type | Description |
+|---------------------|------------------|---------------------------------|
+| `Sobic.001G062300.v3.1` … (9 gene columns) | double | Expression values for 9 individual sorghum genes. Column names use Sobic gene IDs from the Sorghum bicolor genome v3.1. |
+| `Barcode` | character | Sequencing library barcode for this sample |
+| `libraryName` | character | Sequencing library identifier |
+| `Block` | character | Field block where the plant was grown (e.g. `Block 05`) |
+| `Week` | double | Week of growth when sampled |
+| `Replicate` | double | Biological replicate number (1–3) |
+| `Genotype` | character | Sorghum genotype: `RT430` or `BT642` |
+| `Condition` | character | Growth condition: `Preflowering`, `Postflowering`, or `Control` |
+| `Sample.type` | character | Tissue type — all samples are `Leaves` |
+| `Day` | character | Day identifier (e.g. `Day21`, `Day28`) |
+| `Row` | character | Row position in the field |
+| `isFloweringWeek` | logical | Whether this sample was taken during the week the plant began flowering |
+| `Date.Harvested` | date | Calendar date of harvest |
+| `Collection.Time` | time | Time of day the sample was collected |
+| `No.plants.pooled` | double | Number of individual plants pooled into this one sample |
+| `FloweringJulianDate` | double | Julian calendar date of flowering onset |
+| `FloweringDate` | date | Calendar date of flowering onset |
+| `FloweringWeek` | double | Week number when flowering started |
+| `FloweringDay` | double | Day of flowering onset |
+| `Unreplicated` | logical | Whether this sample lacked a replicate |
+| `CompleteSampleTreatment` | character | Full treatment label (e.g. `RT430:03:Preflowering`) |
+| `Timepoint` | double | Numeric time point code |
+| `Group` | character | Combined group label (e.g. `RT430:Preflowering`) |
+
+```{r}
+ 

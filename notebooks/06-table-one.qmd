@@ -30,24 +30,23 @@ For each non-pid column of `table_01` (`arm`, `smoker`, `age`, `education`, `sex
 
 **1. `arm`**
 
-- How will `tbl_summary(by = arm)` summarise it? *Your answer:*
-- What test will `add_p()` pick? *Your answer:*
+- How will `tbl_summary(by = arm)` summarise it? *Your answer:* by placebo vs. intervention, with counts and percentages.
+- What test will `add_p()` pick? *Your answer:* chi-squared test, because it's a categorical variable.
 
-**2. `smoker`**
+**2. `smoker`** smoker non smoker
 
-- *Your answer (summary, test):*
+- *Your answer (summary, test):* chi-squared test, because it's a categorical variable. Summary will be counts and percentages.
 
-**3. `age`**
+**3. `age`** range
+- *Your answer (summary, test):* t-test, because it's a continuous variable. Summary will be mean and standard deviation because it is normally distributed.
 
-- *Your answer (summary, test):*
+**4. `education`** matriculated v non matriculated v those with Gr. 9 as the highest level of education
 
-**4. `education`**
+- *Your answer (summary, test):* chi-squared test, because it's a categorical variable. Summary will be counts and percentages.
 
-- *Your answer (summary, test):*
+**5. `sex`** there are only females in the dataset
 
-**5. `sex`**
-
-- *Your answer (summary, test):*
+- *Your answer (summary, test):* No test needed, as there is only one category.
 
 ## Part 2 — Build
 
@@ -62,18 +61,36 @@ table_01 |>
 
 ```{r}
 # step 2: add p-values
-# (modify the previous chunk by adding `|> add_p()`)
+# (modify the previous chunk by adding |> add_p())
+table_01 |>
+  select(-pid, -sex) |>
+  tbl_summary(by = arm) |>
+  add_p()
 ```
 
 ```{r}
 # step 3: override age to mean (SD) + t-test
-# statistic = list(age ~ "{mean} ({sd})")
-# test = list(age ~ "t.test")
+table_01 |>
+  select(-pid, -sex) |>
+  tbl_summary(
+    by = arm,
+    statistic = list(age ~ "{mean} ({sd})")
+  ) |>
+  add_p(test = list(age ~ "t.test"))
 ```
 
 ```{r}
 # step 4: polish
-# add `|> add_overall() |> bold_labels() |> modify_header(label ~ "**Characteristic**")`
+table_01 |>
+  select(-pid, -sex) |>
+  tbl_summary(
+    by = arm,
+    statistic = list(age ~ "{mean} ({sd})")
+  ) |>
+  add_p(test = list(age ~ "t.test")) |>
+  add_overall() |>
+  bold_labels() |>
+  modify_header(label ~ "**Characteristic**")
 ```
 
 ## Part 3 — Reach (optional)

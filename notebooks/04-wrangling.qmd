@@ -27,24 +27,24 @@ table_02
 
 **1. After `table_02 |> group_by(pid) |> summarise(mean_ph = mean(ph))`:**
 
-*Your answer:*
+*Your answer: 44 rows, with each row representing a unique participant and their mean pH value.*
 
 **2. After `table_02 |> group_by(arm, time_point) |> summarise(mean_ph = mean(ph))`:**
 
-*Your answer:*
-
+*Your answer: 6 rows, with each row representing a unique combination of arm and time point and their mean pH value.*
 **3. After `per_person |> left_join(table_01, by = "pid")`, where `per_person` is the 44-row result from prediction 1:**
 
-*Your answer:*
+*Your answer: 44 rows, with each row representing a unique participant and their associated metadata.*
 
 **4. After `arm_timepoint |> pivot_wider(names_from = time_point, values_from = mean_ph)`, where `arm_timepoint` is the 6-row result from prediction 2:**
 
-*Your answer:*
+*Your answer: 3 rows, with each row representing a unique arm and their mean pH values for each time point.*
 
 ## Part 2 — Build the pipeline
 
 ```{r}
 # step 1: pipe table_02 into head() to see the starting shape
+table_02 |> head()
 ```
 
 ```{r}

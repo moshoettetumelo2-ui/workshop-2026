@@ -12,11 +12,11 @@ for. For now, just press play and watch what happens.
 library(tidyverse)
 library(palmerpenguins)
 
-ggplot(penguins, aes(x = flipper_length_mm, y = body_mass_g, color = species)) +
+ggplot(penguins, aes(x = bill_length_mm, y = body_mass_g, color = species)) +
   geom_point() +
   labs(
-    title = "Penguin flipper length vs. body mass",
-    x = "Flipper length (mm)",
+    title = "Penguin bill length vs. body mass",
+    x = "Bill length (mm)",
     y = "Body mass (g)",
     color = "Species"
   )
@@ -25,3 +25,16 @@ ggplot(penguins, aes(x = flipper_length_mm, y = body_mass_g, color = species)) +
 Curious to make this your own? Open the terminal and ask Pi to help —
 for example, "Can you change the plot to show bill length instead of flipper
 length?" Experimenting is the best way to learn.
+```{r}
+library(tidyverse)
+library(palmerpenguins)
+
+ggplot(penguins, aes(x = bill_length_mm, y = body_mass_g, color = species)) +
+  geom_point() +
+  labs(
+    title = "Penguin bill length vs. body mass",
+    x = "Bill length (mm)",
+    y = "Body mass (g)",
+    color = "Species"
+  )
+```

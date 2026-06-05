@@ -12,8 +12,7 @@ unclear.
 - For each table, what does **one row** represent? (the unit of observation)
 - For each table, what does **each column** mean? Which columns are
   categorical, which are numeric, which are identifiers?
-- How are the tables linked to each other? What column(s) would you use to
-  join them?
+- Hwha
 - How many participants are in the study? How many observations per
   participant?
 - How are the numeric variables distributed? Are any heavily skewed? Do any

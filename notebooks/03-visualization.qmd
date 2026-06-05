@@ -28,9 +28,8 @@ ggplot(table_02, aes(x = ph, y = nugent_score, color = arm)) +
 
 **Plot 1 (above). Answer in plain words:**
 
-1. What is the mark?
-2. What mark property comes from what column?
-3. How many rows of data made each mark?
+1. What is the mark? placebo and treatment. What mark property comes from what column? x = ph, y = nugent score, color = arm
+3. How many rows of data made each mark? each point is one row, so 132 rows total with 10 showing 
 
 ```{r}
 #| echo: false
@@ -41,6 +40,8 @@ ggplot(table_02, aes(x = arm, y = ph, fill = arm)) +
 ```
 
 **Plot 2 (above). Answer the same three questions.**
+mark = placebo and treatment
+column question = pH and arm
 
 **Sketch.** Draw on paper or describe in words a plot that answers "does pH differ between treatment arms?" Name the mark, the mappings, and how many rows make each mark.
 
@@ -51,15 +52,16 @@ ggplot(table_02, aes(x = arm, y = ph, fill = arm)) +
 Each step adds one piece on top of the previous plot. Run after each.
 
 ```{r}
-# step 1: ggplot(table_02, aes(x = ph, y = nugent_score)) + geom_point()
+ggplot(table_02, aes(x = ph, y = nugent_score)) + geom_point()
 ```
 
 ```{r}
-# step 2: swap geom_point() for geom_jitter()
+ggplot(table_02, aes(x = ph, y = nugent_score)) + geom_jitter()
 ```
 
 ```{r}
 # step 3: add aes(color = arm)
+ggplot(table_02, aes(x = ph, y = nugent_score, color = arm)) + geom_jitter()
 ```
 
 ```{r}

@@ -19,55 +19,72 @@ table_02 <- read_csv(here("data/instructional_dataset/02_visit_clinical_measurem
 ## Part 1 — Predict (no code)
 
 Take a look at `table_02` (run the cell above first). Answer in plain words below — no code yet.
+#132 rows and 6 columns, we have PIDs, TP, and arm
 
 ```{r}
 table_02
 ```
 
-**1. How many rows? What does one row represent?**
+**1. How many rows? What does one row represent?** 
 
-*Your answer:*
+*Your answer:* 132 rows in total with 10 showing, rows are arranged based on PIDs
 
 **2. After `table_02 |> filter(time_point == "baseline")`, how many rows? What does each row represent now?**
-
-*Your answer:*
+```{r}
+table_02 |> filter(time_point == "baseline")
+```
+*Your answer:* 44 rows and 10 showing still showing PIDs
 
 **3. After `table_02 |> count(arm)`, how many rows? What does each row represent now?**
-
-*Your answer:*
+```{r}
+table_02 |> count(arm)
+```
+*Your answer:* 3 rows, each representing a different arm with a count of the number of participants in that arm
 
 ## Part 2 — Build the pipeline
 
 Each step adds one verb on top of the previous pipeline. Run after each step.
 
 ```{r}
-# step 1: pipe table_02 into head()
+table_02 |> head()
 ```
 
 ```{r}
 # step 2: filter to the baseline time point
+table_02 |> filter(time_point == "baseline")
 ```
 
 ```{r}
-# step 3: add select() for pid, arm, ph, nugent_score, crp_blood
+table_02 |>
+  select(pid, arm, ph, nugent_score)
 ```
 
 ```{r}
 # step 4: add mutate() for high_ph = if_else(ph >= 4.5, "yes", "no")
+table_02 |>
+  select(pid, arm, ph, nugent_score) |>
+  mutate(high_ph = if_else(ph >= 4.5, "yes", "no"))
 ```
 
 ```{r}
 # step 5: add arrange(desc(ph))
+table_02 |>
+  select(pid, arm, ph, nugent_score) |>
+  mutate(high_ph = if_else(ph >= 4.5, "yes", "no")) |>
+  arrange(desc(ph))
 ```
 
 ```{r}
 # step 6: assign the final pipeline to early_visit, then print it
-early_visit <- NULL  # replace NULL with the pipeline
-early_visit
+early_visit <- table_02 |>
+  select(pid, arm, ph, nugent_score) |>
+  mutate(high_ph = if_else(ph >= 4.5, "yes", "no")) |>
+  arrange(desc(ph))
 ```
 
 ```{r}
 # step 7: separately, table_02 |> count(arm)
+table_02 |> count(arm)
 ```
 
 ## Part 3 — Reach (optional)
@@ -81,5 +98,18 @@ Add a `nugent_category` column with `case_when()`:
 Then run `count(arm, nugent_category)`.
 
 ```{r}
-# reach: mutate(nugent_category = case_when(...)) then count(arm, nugent_category)
+# reach: mutate(nugent_category = case_when(...)) then count(arm, nugent_category
+table_02 |>
+  select(pid, arm, ph, nugent_score) |>
+  mutate(
+    high_ph = if_else(ph >= 4.5, "yes", "no"),
+    nugent_category = case_when(
+      nugent_score >= 0 & nugent_score <= 3 ~ "normal",
+      nugent_score >= 4 & nugent_score <= 6 ~ "intermediate",
+      nugent_score >= 7 & nugent_score <= 10 ~ "BV",
+      TRUE ~ NA_character_
+    )
+  ) |>
+  arrange(desc(ph)) |>
+  count(arm, nugent_category)
 ```

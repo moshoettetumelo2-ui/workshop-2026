@@ -30,8 +30,8 @@ ggplot(table_02, aes(ph)) +
 
 **Plot 1 (above). Answer in plain words:**
 
-1. What is the mark?
-2. What mark property comes from what column?
+1. What is the mark? a histogram bar
+2. What mark property comes from what column? 
 3. How many rows of data made each mark?
 
 ```{r}
